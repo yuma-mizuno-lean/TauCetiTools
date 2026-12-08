@@ -88,7 +88,7 @@ def linterOrigins (modules : Array Name)
       -- Keep the actual environment name too; never infer an origin from either name.
       let rendered ← (← addMessageContext m!"{← mkConstWithLevelParams decl}").toString
       let reportName := if rendered.startsWith "@" then rendered.drop 1 |>.toString else rendered
-      let mut fields := [("linter", toJson linter.name.toString),
+      let mut fields := [("linter", toJson (NamedLinter.name linter).toString),
         ("declaration", toJson decl.toString), ("report_name", toJson reportName)]
       let unknown (reason : String) := Json.mkObj (fields ++ [("unknown", toJson reason)])
       let record ← do
