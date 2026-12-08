@@ -51,10 +51,8 @@
 #
 # So that new default linters added upstream are not silently missed, the docstring
 # scan driver re-derives the default set from the environment and FAILS unless it
-# equals one of the explicitly approved sets below. There are temporarily two sets
-# while the Mathlib bump that adds tacticAlt crosses the trusted-script boundary:
-# current main's set and that set plus tacticAlt. Any other Batteries/Mathlib change
-# still turns into a loud CI failure asking for a human update here.
+# equals one of the explicitly approved sets below. This lets the trusted script
+# lint both current and candidate dependency pins while detecting any further drift.
 # The docstring check itself runs as a
 # generated LEGACY (non-module) driver with plain imports: with a non-module root,
 # Lean imports the whole closure at the `private` olean level, where both docstrings
@@ -277,17 +275,14 @@ MARKER="LINTENV-DRIVER-COMPLETE-$NONCE"
 DOCMARKER="DOCSCAN-COMPLETE-$NONCE"
 LINTERSETMARKER="LINTERSET-COMPLETE-$NONCE"
 
-# The explicitly approved default environment-linter sets minus docBlame (see the
-# header comment), sorted. The second is the first plus tacticAlt, which was added by
-# Mathlib #41818. Keeping both during the bump lets the workflow-pinned copy from
-# current main lint both the current pin and the candidate's newer pin. Once the bump
-# lands, a follow-up may collapse these back to a single set.
+# Explicit environment-linter execution profiles, excluding docBlame. Mathlib
+# added tacticAlt, while newer Batteries keeps checkType registered but
+# disables it by default. Keep running checkType in all supported profiles.
 LINTERS_BASE="checkType defsWithUnderscore deprecatedNoSince impossibleInstance nonClassInstance simpComm simpNF structureInType subsetDotNotationLinter synTaut tacticDocs unusedArguments unusedHavesSuffices"
 LINTERS_TACTIC_ALT="checkType defsWithUnderscore deprecatedNoSince impossibleInstance nonClassInstance simpComm simpNF structureInType subsetDotNotationLinter synTaut tacticAlt tacticDocs unusedArguments unusedHavesSuffices"
 
-# Both approved sets rendered as Lean string literals, for the freshness guard in
-# the driver. The shell selects the same set only after the nonce-bearing driver
-# output proves which exact set the imported environment exposes.
+# Render the execution profiles for the freshness guard in the Lean driver.
+# The nonce-bearing driver output selects one profile after matching exact defaults.
 LINTERS_BASE_LEAN=$(printf '"%s", ' $LINTERS_BASE | sed 's/, $//')
 LINTERS_TACTIC_ALT_LEAN=$(printf '"%s", ' $LINTERS_TACTIC_ALT | sed 's/, $//')
 
@@ -348,20 +343,21 @@ open Lean in
 run_meta do
   let env ← getEnv
   -- Freshness guard (see the header comment): the explicit \`#lint only\` list in
-  -- scripts/lint-env.sh must equal one of the approved default sets minus docBlame.
+  -- We match exact approved defaults and keep checkType in the execution profile.
   let base : Array String := #[$LINTERS_BASE_LEAN]
   let withTacticAlt : Array String := #[$LINTERS_TACTIC_ALT_LEAN]
+  let withDisabledCheckType := withTacticAlt.filter (· != "checkType")
   let mut actual : Array String := #[]
   for (name, _, dflt) in Batteries.Tactic.Lint.batteriesLinterExt.getState env do
     if dflt && name != \`docBlame then actual := actual.push s!"{name}"
   actual := actual.qsort (· < ·)
   let selected :=
     if actual == base then some "base"
-    else if actual == withTacticAlt then some "tacticAlt"
+    else if actual == withTacticAlt || actual == withDisabledCheckType then some "tacticAlt"
     else none
   let some selected := selected | throwError
     "the default env-linter set changed: scripts/lint-env.sh approves {base} or \
-      {withTacticAlt}, but the environment's defaults minus docBlame are {actual}; \
+      {withTacticAlt} or {withDisabledCheckType}, but the environment's defaults minus docBlame are {actual}; \
       update the approved LINTERS sets in scripts/lint-env.sh (and triage any new \
       linter's findings)"
   IO.println s!"LINTERSET {selected} $LINTERSETMARKER"

@@ -16,6 +16,10 @@
 # cwd on entry is the exact immutable candidate checkout.
 set -euxo pipefail
 
+# leantar can exhaust the default Linux stack on deeply nested Lean artifacts.
+# Give cache restore and merge-group packing the same larger soft limit.
+ulimit -S -s 65536
+
 export TMPDIR="$PWD/.lake/tmp"
 TRUSTED_SCRIPTS="${TAUCETI_TRUSTED_SCRIPTS:?trusted script directory is required}"
 test -d "$TRUSTED_SCRIPTS"
